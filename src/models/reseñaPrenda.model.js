@@ -94,6 +94,8 @@ resenaPrendaSchema.pre("validate", function () {
   }
 });
 
+resenaPrendaSchema.index({ prendaId: 1, createdAt: -1 });
+
 module.exports = mongoose.model(
   "ResenaPrenda",
   resenaPrendaSchema,
