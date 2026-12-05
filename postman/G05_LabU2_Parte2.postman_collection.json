@@ -1,0 +1,1066 @@
+{
+  "info": {
+    "name": "G05_LabU2_Parte2_SILENClothing",
+    "description": "Laboratorio U2 · Parte 2 (Hitos 4, 5 y 6) · SILEN Clothing (PostgreSQL + MongoDB). Colección autocontenida e idempotente: crea sus propios datos de prueba y los elimina al final para pasar dos veces seguidas.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0 · Preparación (Auth y Prenda en PostgreSQL)",
+      "item": [
+        {
+          "name": "01 · Login ADMIN → guarda adminToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login ADMIN responde 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Devuelve token JWT\", () => pm.expect(body.token).to.be.a(\"string\").and.not.empty);",
+                  "pm.collectionVariables.set(\"adminToken\", body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "02 · Perfil ADMIN (/auth/me) → guarda adminUserId",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Perfil ADMIN responde 200\", () => pm.response.to.have.status(200));",
+                  "const me = pm.response.json();",
+                  "pm.test(\"Tiene id numérico de PostgreSQL\", () => pm.expect(me.id).to.be.a(\"number\"));",
+                  "pm.collectionVariables.set(\"adminUserId\", me.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "03 · Login USER → guarda userToken",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Login USER responde 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set(\"userToken\", body.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\",\n  \"password\": \"{{userPassword}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "04 · Crear Prenda de prueba en PostgreSQL → 201 (guarda padreId)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"prendaNombreTemp\", \"Chaqueta Denim SILEN Test \" + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Crear prenda en PostgreSQL responde 201\", () => pm.response.to.have.status(201));",
+                  "const prenda = pm.response.json();",
+                  "pm.test(\"Devuelve id de prenda en PostgreSQL\", () => pm.expect(prenda.id).to.be.a(\"number\"));",
+                  "pm.collectionVariables.set(\"padreId\", prenda.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{padre}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{padre}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{prendaNombreTemp}}\",\n  \"precio\": 54.99,\n  \"stock\": 10,\n  \"talla\": \"L\",\n  \"categoria\": \"Chaquetas\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hito 6 · Crear validando PostgreSQL y JWT",
+      "item": [
+        {
+          "name": "05 · POST sin token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"POST sin token responde 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "06 · POST con prendaId inexistente en PostgreSQL → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Prenda inexistente en PostgreSQL responde 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prendaId\": 999999,\n  \"rating\": 5,\n  \"comment\": \"Intento sobre prenda que no existe en PostgreSQL\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "07 · POST reseña válida → 201 (guarda id y valida userId del JWT)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"POST válido responde 201\", () => pm.response.to.have.status(201));",
+                  "const doc = pm.response.json();",
+                  "pm.test(\"Tiene _id válido de MongoDB\", () => pm.expect(doc._id).to.match(/^[a-f0-9]{24}$/));",
+                  "const expectedUserId = Number(pm.collectionVariables.get(\"adminUserId\"));",
+                  "pm.test(\"userId proviene del token JWT y ignora el del body\", () => pm.expect(doc.userId).to.eql(expectedUserId));",
+                  "pm.test(\"Virtual stars y normalización funcionan\", () => {",
+                  "  pm.expect(doc.stars).to.eql(\"★★★★★\");",
+                  "  pm.expect(doc.details.sizePurchased).to.eql(\"L\");",
+                  "});",
+                  "pm.collectionVariables.set(\"id\", doc._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prendaId\": {{padreId}},\n  \"userId\": 9999,\n  \"rating\": 5,\n  \"comment\": \"Excelente calidad de mezclilla y costuras reforzadas.\",\n  \"channel\": \"web\",\n  \"tags\": [\"Denim\", \"Urbano\", \"denim\"],\n  \"details\": {\n    \"sizePurchased\": \"l\",\n    \"fit\": \"perfecto\"\n  }\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "08 · POST segunda reseña válida → 201 (guarda id2 para aggregate)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Segunda reseña responde 201\", () => pm.response.to.have.status(201));",
+                  "const doc = pm.response.json();",
+                  "pm.collectionVariables.set(\"id2\", doc._id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prendaId\": {{padreId}},\n  \"rating\": 3,\n  \"comment\": \"Buen diseño aunque el corte es un poco ajustado en hombros.\",\n  \"channel\": \"tienda\",\n  \"tags\": [\"corte-ajustado\"],\n  \"details\": {\n    \"sizePurchased\": \"M\",\n    \"fit\": \"ajustado\"\n  }\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hito 4 · CRUD, filtros, orden y paginación",
+      "item": [
+        {
+          "name": "09 · Lista paginada con datos de PostgreSQL sin N+1 → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Lista paginada responde 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Estructura { data, total, page, limit, pages }\", () => pm.expect(b).to.have.keys(\"data\", \"total\", \"page\", \"limit\", \"pages\"));",
+                  "pm.test(\"Respeta limit=2\", () => pm.expect(b.data.length).to.be.at.most(2));",
+                  "pm.test(\"Cada reseña incluye datos de prenda desde PostgreSQL\", () => {",
+                  "  pm.expect(b.data[0]).to.have.property(\"prenda\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}?page=1&limit=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "10 · Filtro por igualdad + rango + orden descendente → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Filtro y orden responde 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "const padreId = Number(pm.collectionVariables.get(\"padreId\"));",
+                  "pm.test(\"Filtra por prendaId y ratingMin >= 3\", () => {",
+                  "  pm.expect(b.data.length).to.eql(2);",
+                  "  b.data.forEach(item => {",
+                  "    pm.expect(item.prendaId).to.eql(padreId);",
+                  "    pm.expect(item.rating).to.be.at.least(3);",
+                  "  });",
+                  "});",
+                  "pm.test(\"Ordena por rating descendente (-rating)\", () => {",
+                  "  pm.expect(b.data[0].rating).to.be.at.least(b.data[1].rating);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}?prendaId={{padreId}}&ratingMin=3&sort=-rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ],
+              "query": [
+                {
+                  "key": "prendaId",
+                  "value": "{{padreId}}"
+                },
+                {
+                  "key": "ratingMin",
+                  "value": "3"
+                },
+                {
+                  "key": "sort",
+                  "value": "-rating"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "11 · Orden no permitido → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Orden no permitido responde 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}?sort=campoQueNoExiste",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "campoQueNoExiste"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "12 · Página inválida (page=0) → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Página inválida responde 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}?page=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "13 · Límite excedido (limit=100) → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Limit mayor al máximo (50) responde 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}?limit=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "100"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "14 · Buscar por id → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"GET por id válido responde 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Coincide el _id solicitado\", () => pm.expect(pm.response.json()._id).to.eql(pm.collectionVariables.get(\"id\")));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "{{id}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "15 · Id mal formado → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Id mal formado responde 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "abc"
+              ]
+            }
+          }
+        },
+        {
+          "name": "16 · Id inexistente → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Id válido inexistente responde 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/64b000000000000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "64b000000000000000000000"
+              ]
+            }
+          }
+        },
+        {
+          "name": "17 · PATCH con otro usuario (no autor) → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Usuario distinto al autor responde 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "{{id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Intento de edición por otro usuario\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "18 · PATCH válido con lista blanca → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"PATCH válido responde 200\", () => pm.response.to.have.status(200));",
+                  "const updated = pm.response.json();",
+                  "pm.test(\"Actualizó el comentario permitido\", () => pm.expect(updated.comment).to.eql(\"Comentario actualizado desde Postman Parte 2.\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "{{id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"comment\": \"Comentario actualizado desde Postman Parte 2.\"\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "19 · PATCH con campo fuera de lista blanca → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Campo fuera de lista blanca responde 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "{{id}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"prendaId\": 1\n}"
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hito 6 · Consulta unida (aggregate) y borrado coherente",
+      "item": [
+        {
+          "name": "20 · Prenda (PostgreSQL) + aggregate y reseñas (MongoDB) → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Endpoint híbrido responde 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Trae prenda de PostgreSQL, resumen aggregate y reseñas\", () => {",
+                  "  pm.expect(b).to.have.keys(\"prenda\", \"resumen\", \"resenas\");",
+                  "  pm.expect(b.prenda.id).to.eql(Number(pm.collectionVariables.get(\"padreId\")));",
+                  "  pm.expect(b.resumen.totalResenas).to.eql(2);",
+                  "  pm.expect(b.resumen.promedioCalificacion).to.eql(4);",
+                  "  pm.expect(b.resenas).to.be.an(\"array\").with.lengthOf(2);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{padre}}/{{padreId}}/{{recurso}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{padre}}",
+                "{{padreId}}",
+                "{{recurso}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "21 · Borrar segunda reseña individual → 200",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"DELETE reseña responde 200 o 204\", () => pm.expect(pm.response.code).to.be.oneOf([200, 204]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/{{id2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "{{id2}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "22 · Verificar reseña eliminada → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Reseña eliminada responde 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/{{id2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "{{id2}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "23 · Borrado coherente: Eliminar prenda padre en PostgreSQL → 204",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"DELETE prenda en PostgreSQL responde 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{padre}}/{{padreId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{padre}}",
+                "{{padreId}}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "24 · Verificar sin huérfanos: reseña restante en MongoDB ya no existe → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Sin documentos huérfanos en MongoDB (404)\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/{{recurso}}/{{id}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "{{recurso}}",
+                "{{id}}"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "recurso",
+      "value": "resenas-prendas"
+    },
+    {
+      "key": "padre",
+      "value": "prendas"
+    },
+    {
+      "key": "adminEmail",
+      "value": "admin@silen.com"
+    },
+    {
+      "key": "adminPassword",
+      "value": "Admin123*"
+    },
+    {
+      "key": "userEmail",
+      "value": "cliente@silen.com"
+    },
+    {
+      "key": "userPassword",
+      "value": "Cliente123*"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    },
+    {
+      "key": "adminUserId",
+      "value": ""
+    },
+    {
+      "key": "userToken",
+      "value": ""
+    },
+    {
+      "key": "padreId",
+      "value": ""
+    },
+    {
+      "key": "prendaNombreTemp",
+      "value": ""
+    },
+    {
+      "key": "id",
+      "value": ""
+    },
+    {
+      "key": "id2",
+      "value": ""
+    }
+  ]
+}

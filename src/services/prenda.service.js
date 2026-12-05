@@ -105,4 +105,54 @@ const createMany = (items) =>
     { timeout: 15000 } // por defecto Prisma cancela transacciones de más de 5 s
   );
 
+  // En src/services/prenda.service.js (o reseñaPrenda.service.js)
+const obtenerPrendaConReseñas = async (prendaId) => {
+  const prenda = await prendaRepository.findById(prendaId);
+  if (!prenda) {
+    throw new HttpError(404, "Prenda no encontrada");
+  }
+
+  const [stats, resenas] = await Promise.all([
+    reseñaPrendaRepository.statsByPrenda(prenda.id),
+    reseñaPrendaRepository.findByPrendaId(prenda.id),
+  ]);
+
+  const resumen = stats[0]
+    ? {
+        totalResenas: stats[0].totalResenas,
+        promedioCalificacion: Number(stats[0].promedioCalificacion.toFixed(2)),
+      }
+    : { totalResenas: 0, promedioCalificacion: 0 };
+
+  return {
+    prenda,
+    resumen,
+    resenas,
+  };
+};
+
+// En src/services/prenda.service.js
+const eliminarPrenda = async (id) => {
+  const prenda = await prendaRepository.findById(id);
+  if (!prenda) {
+    throw new HttpError(404, "Prenda no encontrada");
+  }
+
+  try {
+    // 1. Primero PostgreSQL (puede lanzar error FK P2003 si tiene OrderItems)
+    await prendaRepository.deleteById(id);
+  } catch (error) {
+    if (error.code === "P2003") {
+      throw new HttpError(
+        409,
+        "No se puede eliminar la prenda porque tiene pedidos asociados"
+      );
+    }
+    throw error;
+  }
+
+  // 2. Segundo MongoDB: limpiar reseñas asociadas para no dejar huérfanos
+  await reseñaPrendaRepository.deleteByPrendaId(id);
+};
+
 module.exports = { list, getById, create, update, remove, createMany };
