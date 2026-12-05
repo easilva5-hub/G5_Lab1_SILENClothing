@@ -1,10 +1,8 @@
-const mongoose = require("mongoose");
-const ResenaPrenda = require("../models/reseñaPrenda.model");
+const resenaRepository = require("../repositories/reseñaPrenda.repository");
 const HttpError = require("../utils/httpError");
 
-const UPDATABLE_FIELDS = [
+const CREATE_FIELDS = [
   "prendaId",
-  "userId",
   "rating",
   "comment",
   "channel",
@@ -13,74 +11,230 @@ const UPDATABLE_FIELDS = [
   "photos",
 ];
 
-const create = async (data) => {
-  return await ResenaPrenda.create(data);
+const UPDATABLE_FIELDS = [
+  "prendaId",
+  "rating",
+  "comment",
+  "channel",
+  "tags",
+  "details",
+  "photos",
+];
+
+// Verificar que los datos recibidos sean un objeto
+const isPlainObject = (data) => {
+  return data !== null &&
+    typeof data === "object" &&
+    !Array.isArray(data);
 };
 
-const findAll = async ({ prendaId, userId, ratingMin, ratingMax, comment, sort = "-createdAt", page = 1, limit = 10 }) => {
-  page = Number(page);
-  limit = Number(limit);
+// Verificar que exista un usuario autenticado
+const checkUser = (user) => {
+  if (
+    !user ||
+    !Number.isInteger(user.id) ||
+    !["USER", "ADMIN"].includes(user.role)
+  ) {
+    throw new HttpError(401, "Debe iniciar sesion");
+  }
+};
 
-  if (!Number.isInteger(page) || page < 1) {
-    throw new HttpError(400, "El parámetro page debe ser un entero mayor que 0");
+// Verificar si el usuario puede modificar la resena
+const checkOwner = (resena, user) => {
+  checkUser(user);
+
+  if (
+    resena.userId !== user.id &&
+    user.role !== "ADMIN"
+  ) {
+    throw new HttpError(
+      403,
+      "No tienes permiso para modificar esta resena"
+    );
+  }
+};
+
+// Validar identificadores de MongoDB
+const validateId = (id) => {
+  if (!/^[0-9a-fA-F]{24}$/.test(String(id))) {
+    throw new HttpError(400, "El ID de la resena no es valido");
+  }
+};
+
+// Buscar una resena por ID
+const getById = async (id) => {
+  validateId(id);
+
+  const resena = await resenaRepository.findById(id);
+
+  if (!resena) {
+    throw new HttpError(404, "Resena no encontrada");
   }
 
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
-    throw new HttpError(400, "El parámetro limit debe estar entre 1 y 50");
+  return resena;
+};
+
+// Crear una resena
+const create = async (data, user) => {
+  checkUser(user);
+
+  if (!isPlainObject(data)) {
+    throw new HttpError(400, "El cuerpo debe ser un objeto JSON");
   }
 
-  const sortField = sort.startsWith("-") ? sort.substring(1) : sort;
-  const sortOrder = sort.startsWith("-") ? -1 : 1;
+  const invalidFields = Object.keys(data).filter(
+    (field) =>
+      !CREATE_FIELDS.includes(field) &&
+      field !== "userId"
+  );
 
-  if (!["createdAt", "rating", "prendaId"].includes(sortField)) {
-    throw new HttpError(400, "El campo de ordenamiento no es válido");
+  if (invalidFields.length > 0) {
+    throw new HttpError(400, "Existen campos no permitidos");
   }
 
+  const newData = {};
+
+  for (const field of CREATE_FIELDS) {
+    if (data[field] !== undefined) {
+      newData[field] = data[field];
+    }
+  }
+
+  // El usuario se obtiene del token, no del body
+  newData.userId = user.id;
+
+  return await resenaRepository.create(newData);
+};
+
+// Listar resenas con filtros y paginacion
+const findAll = async (query = {}) => {
+
+  const toInteger = (value, name, min, max) => {
+    if (
+      (typeof value !== "string" &&
+        typeof value !== "number") ||
+      String(value).trim() === ""
+    ) {
+      throw new HttpError(400, `El parametro ${name} no es valido`);
+    }
+
+    const number = Number(value);
+
+    if (
+      !Number.isInteger(number) ||
+      number < min ||
+      number > max
+    ) {
+      throw new HttpError(400, `El parametro ${name} no es valido`);
+    }
+
+    return number;
+  };
+
+  const page = query.page === undefined
+    ? 1
+    : toInteger(query.page, "page", 1, Number.MAX_SAFE_INTEGER);
+
+  const limit = query.limit === undefined
+    ? 10
+    : toInteger(query.limit, "limit", 1, 50);
+
+  const sort = query.sort === undefined
+    ? "-createdAt"
+    : query.sort;
+
+  if (typeof sort !== "string") {
+    throw new HttpError(400, "El ordenamiento no es valido");
+  }
+
+  const sortField = sort.startsWith("-")
+    ? sort.substring(1)
+    : sort;
+
+  const sortDirection = sort.startsWith("-") ? -1 : 1;
+
+  const allowedSort = [
+    "createdAt",
+    "rating",
+    "prendaId",
+  ];
+
+  if (!allowedSort.includes(sortField)) {
+    throw new HttpError(400, "El campo de ordenamiento no es valido");
+  }
+
+  // Construir filtros
   const filter = {};
 
-  if (prendaId !== undefined) {
-    filter.prendaId = Number(prendaId);
-    if (!Number.isInteger(filter.prendaId) || filter.prendaId < 1) {
-      throw new HttpError(400, "El parámetro prendaId no es válido");
-    }
+  if (query.prendaId !== undefined) {
+    filter.prendaId = toInteger(
+      query.prendaId,
+      "prendaId",
+      1,
+      Number.MAX_SAFE_INTEGER
+    );
   }
 
-  if (userId !== undefined) {
-    filter.userId = Number(userId);
-    if (!Number.isInteger(filter.userId) || filter.userId < 1) {
-      throw new HttpError(400, "El parámetro userId no es válido");
-    }
+  if (query.userId !== undefined) {
+    filter.userId = toInteger(
+      query.userId,
+      "userId",
+      1,
+      Number.MAX_SAFE_INTEGER
+    );
   }
 
-  if (ratingMin !== undefined || ratingMax !== undefined) {
-    filter.rating = {};
-
-    if (ratingMin !== undefined) {
-      filter.rating.$gte = Number(ratingMin);
+  if (
+    query.ratingMin !== undefined ||
+    query.ratingMax !== undefined
+  ) {
+    if (query.ratingMin !== undefined) {
+      filter.ratingMin = toInteger(
+        query.ratingMin,
+        "ratingMin",
+        1,
+        5
+      );
     }
 
-    if (ratingMax !== undefined) {
-      filter.rating.$lte = Number(ratingMax);
+    if (query.ratingMax !== undefined) {
+      filter.ratingMax = toInteger(
+        query.ratingMax,
+        "ratingMax",
+        1,
+        5
+      );
     }
 
     if (
-      Object.values(filter.rating).some((value) => !Number.isInteger(value) || value < 1 || value > 5) ||
-      (filter.rating.$gte !== undefined && filter.rating.$lte !== undefined && filter.rating.$gte > filter.rating.$lte)
+      filter.ratingMin !== undefined &&
+      filter.ratingMax !== undefined &&
+      filter.ratingMin > filter.ratingMax
     ) {
-      throw new HttpError(400, "El rango de rating no es válido");
+      throw new HttpError(400, "El rango de rating no es valido");
     }
   }
 
-  if (comment) {
-    filter.comment = { $regex: comment, $options: "i" };
+  if (query.comment !== undefined) {
+    if (typeof query.comment !== "string") {
+      throw new HttpError(400, "El comentario de busqueda no es valido");
+    }
+
+    filter.comment = query.comment.trim();
   }
 
   const [data, total] = await Promise.all([
-    ResenaPrenda.find(filter)
-      .sort({ [sortField]: sortOrder })
-      .skip((page - 1) * limit)
-      .limit(limit),
-    ResenaPrenda.countDocuments(filter),
+    resenaRepository.findPage({
+      filter,
+      sort: {
+        field: sortField,
+        direction: sortDirection,
+      },
+      skip: (page - 1) * limit,
+      limit,
+    }),
+
+    resenaRepository.count(filter),
   ]);
 
   return {
@@ -92,22 +246,36 @@ const findAll = async ({ prendaId, userId, ratingMin, ratingMax, comment, sort =
   };
 };
 
-const getById = async (id) => {
-  if (!/^[0-9a-fA-F]{24}$/.test(id)) {
-    throw new HttpError(400, "El ID de la reseña no es válido");
-  }
-
-  const resena = await ResenaPrenda.findById(id);
-
-  if (!resena) {
-    throw new HttpError(404, "Reseña no encontrada");
-  }
-
-  return resena;
+// Obtener una resena
+const getResena = async (id) => {
+  return await getById(id);
 };
 
-const update = async (id, data = {}) => {
+// Actualizar una resena
+const update = async (id, data, user) => {
+
   const resena = await getById(id);
+
+  // Comprobar permisos
+  checkOwner(resena, user);
+
+  if (!isPlainObject(data)) {
+    throw new HttpError(400, "El cuerpo debe ser un objeto JSON");
+  }
+
+  // No se permite cambiar el propietario
+  if (data.userId !== undefined) {
+    throw new HttpError(403, "No puedes modificar el autor de la resena");
+  }
+
+  const invalidFields = Object.keys(data).filter(
+    (field) => !UPDATABLE_FIELDS.includes(field)
+  );
+
+  if (invalidFields.length > 0) {
+    throw new HttpError(400, "Existen campos no permitidos");
+  }
+
   let updated = false;
 
   for (const field of UPDATABLE_FIELDS) {
@@ -118,22 +286,29 @@ const update = async (id, data = {}) => {
   }
 
   if (!updated) {
-    throw new HttpError(400, "No hay campos válidos para actualizar");
+    throw new HttpError(400, "No hay campos validos para actualizar");
   }
 
-  return await resena.save();
+  return await resenaRepository.save(resena);
 };
 
-const remove = async (id) => {
+// Eliminar una resena
+const remove = async (id, user) => {
+
   const resena = await getById(id);
-  await ResenaPrenda.findByIdAndDelete(id);
+
+  // Comprobar permisos
+  checkOwner(resena, user);
+
+  await resenaRepository.deleteById(id);
+
   return resena;
 };
 
 module.exports = {
   create,
   findAll,
-  getById,
+  getResena,
   update,
   remove,
 };
