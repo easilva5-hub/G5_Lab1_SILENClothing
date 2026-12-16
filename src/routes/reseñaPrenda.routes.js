@@ -1,10 +1,39 @@
 const express = require("express");
 const router = express.Router();
 const resenaPrendaController = require("../controllers/reseñaPrenda.Controller");
+const interactionController = require("../controllers/interaction.controller");
 
 const {
   authenticateToken,
 } = require("../middlewares/auth");
+
+// Agregar una respuesta a una reseña.
+router.post(
+  "/:id/replies",
+  authenticateToken,
+  interactionController.addReply
+);
+
+// Eliminar una respuesta de una reseña.
+router.delete(
+  "/:id/replies/:replyId",
+  authenticateToken,
+  interactionController.removeReply
+);
+
+// Marcar una reseña como útil.
+router.put(
+  "/:id/helpful",
+  authenticateToken,
+  interactionController.addHelpful
+);
+
+// Quitar la marca de útil de una reseña.
+router.delete(
+  "/:id/helpful",
+  authenticateToken,
+  interactionController.removeHelpful
+);
 
 // Crear resena (requiere autenticacion)
 router.post(
