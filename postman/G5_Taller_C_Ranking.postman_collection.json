@@ -1,0 +1,558 @@
+{
+  "info": {
+    "name": "G5 · Taller C · Ranking · SILEN Clothing",
+    "description": "Taller U2 · Tarjeta C · Ranking que une MongoDB (reseñas) y PostgreSQL (prendas) sin N+1.\n\nRequisitos: API en marcha (npm run dev), PostgreSQL y MongoDB activos, seed aplicado (usuario cliente@silen.com) y algunas reseñas en `resenas_prendas`.\nEjecuta la carpeta con **Run collection**, en orden: la primera petición guarda `{{token}}`. Cambia la variable `category` por una categoría existente.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Taller · C · Isaac Maisincho",
+      "item": [
+        {
+          "name": "Preparación · Login USER (cliente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"cliente@silen.com\",\n  \"password\": \"Cliente123*\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const token = pm.response.json().token;",
+                  "pm.test('Devuelve un token JWT', () => pm.expect(token).to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('token', token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "200 · Ranking por defecto (minReviews=1, limit=5)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/prendas/ranking?minReviews=1&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "prendas",
+                "ranking"
+              ],
+              "query": [
+                {
+                  "key": "minReviews",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Estructura { minReviews, category, data }', () => {",
+                  "  pm.expect(json.minReviews).to.eql(1);",
+                  "  pm.expect(json.category).to.be.null;",
+                  "  pm.expect(json.data).to.be.an('array');",
+                  "  pm.expect(json.data.length).to.be.at.most(5);",
+                  "});",
+                  "pm.test('Cada elemento tiene position, prenda, average y total, en orden', () => {",
+                  "  json.data.forEach((item, i) => {",
+                  "    pm.expect(item.position, 'position correlativa').to.eql(i + 1);",
+                  "    pm.expect(item).to.have.property('prenda').that.is.an('object');",
+                  "    pm.expect(item.prenda).to.have.property('id');",
+                  "    pm.expect(item.prenda).to.have.property('nombre');",
+                  "    pm.expect(item.average).to.be.a('number').within(1, 5);",
+                  "    pm.expect(item.total).to.be.a('number').at.least(json.minReviews);",
+                  "    pm.expect(Math.round(item.average * 10) / 10, 'average con 1 decimal').to.eql(item.average);",
+                  "  });",
+                  "  for (let i = 1; i < json.data.length; i++) {",
+                  "    const a = json.data[i - 1], b = json.data[i];",
+                  "    pm.expect(a.average > b.average || (a.average === b.average && a.total >= b.total), 'orden average desc, total desc').to.be.true;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "200 · Ranking filtrado (category=Camisetas, minReviews=1, limit=3)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/prendas/ranking?category={{category}}&minReviews=1&limit=3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "prendas",
+                "ranking"
+              ],
+              "query": [
+                {
+                  "key": "category",
+                  "value": "{{category}}"
+                },
+                {
+                  "key": "minReviews",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "3"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "const category = pm.collectionVariables.get('category');",
+                  "pm.test('Respeta los filtros enviados', () => {",
+                  "  pm.expect(json.minReviews).to.eql(1);",
+                  "  pm.expect(json.category).to.eql(category);",
+                  "  pm.expect(json.data).to.be.an('array');",
+                  "  pm.expect(json.data.length).to.be.at.most(3);",
+                  "});",
+                  "pm.test('Cada prenda pertenece a la categoría pedida y cumple minReviews', () => {",
+                  "  json.data.forEach((item, i) => {",
+                  "    pm.expect(item.position, 'position correlativa').to.eql(i + 1);",
+                  "    pm.expect(item).to.have.property('prenda').that.is.an('object');",
+                  "    pm.expect(item.prenda).to.have.property('id');",
+                  "    pm.expect(item.prenda).to.have.property('nombre');",
+                  "    pm.expect(item.average).to.be.a('number').within(1, 5);",
+                  "    pm.expect(item.total).to.be.a('number').at.least(json.minReviews);",
+                  "    pm.expect(Math.round(item.average * 10) / 10, 'average con 1 decimal').to.eql(item.average);",
+                  "  });",
+                  "  for (let i = 1; i < json.data.length; i++) {",
+                  "    const a = json.data[i - 1], b = json.data[i];",
+                  "    pm.expect(a.average > b.average || (a.average === b.average && a.total >= b.total), 'orden average desc, total desc').to.be.true;",
+                  "  }",
+                  "  const lc = category.toLowerCase();",
+                  "  json.data.forEach((item) => {",
+                  "    const p = item.prenda;",
+                  "    const names = [p.categoria, p.categoriaRelacion && p.categoriaRelacion.nombre, ...(p.categorias || []).map((c) => c.nombre)]",
+                  "      .filter(Boolean).map((n) => n.toLowerCase());",
+                  "    pm.expect(names, 'categoría de la prenda').to.include(lc);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · Ranking con limit=100 (supera el máximo de 50)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/prendas/ranking?limit=100",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "prendas",
+                "ranking"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "100"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensaje de error sobre limit', () => {",
+                  "  const json = pm.response.json();",
+                  "  pm.expect(json.error).to.be.a('string').and.include('limit');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · Ranking con minReviews=-1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/prendas/ranking?minReviews=-1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "prendas",
+                "ranking"
+              ],
+              "query": [
+                {
+                  "key": "minReviews",
+                  "value": "-1"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensaje de error sobre minReviews', () => pm.expect(pm.response.json().error).to.include('minReviews'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · Ranking con limit=abc (texto)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/prendas/ranking?limit=abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "prendas",
+                "ranking"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "abc"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Devuelve { error }', () => pm.expect(pm.response.json()).to.have.property('error'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "200 · Mis reseñas con token (page=1, limit=5)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/me/reviews?page=1&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "me",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const json = pm.response.json();",
+                  "pm.test('Paginación { data, total, page, limit, pages }', () => {",
+                  "  pm.expect(json.data).to.be.an('array');",
+                  "  pm.expect(json.page).to.eql(1);",
+                  "  pm.expect(json.limit).to.eql(5);",
+                  "  pm.expect(json.total).to.be.a('number');",
+                  "  pm.expect(json.pages).to.eql(Math.ceil(json.total / json.limit));",
+                  "  pm.expect(json.data.length).to.be.at.most(5);",
+                  "});",
+                  "pm.test('Cada reseña trae su prenda y NO trae replies / helpfulBy / helpfulCount', () => {",
+                  "  json.data.forEach((r) => {",
+                  "    pm.expect(r).to.have.property('rating');",
+                  "    pm.expect(r).to.have.property('prendaId');",
+                  "    pm.expect(r).to.have.property('prenda');",
+                  "    if (r.prenda) pm.expect(r.prenda.id).to.eql(r.prendaId);",
+                  "    pm.expect(r).to.not.have.property('replies');",
+                  "    pm.expect(r).to.not.have.property('helpfulBy');",
+                  "    pm.expect(r).to.not.have.property('helpfulCount');",
+                  "  });",
+                  "});",
+                  "pm.test('Ordenadas de la más reciente a la más antigua', () => {",
+                  "  for (let i = 1; i < json.data.length; i++) {",
+                  "    pm.expect(new Date(json.data[i - 1].createdAt) >= new Date(json.data[i].createdAt)).to.be.true;",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · Mis reseñas con page=0",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/me/reviews?page=0&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "me",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "0"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensaje de error sobre page', () => pm.expect(pm.response.json().error).to.include('page'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 · Mis reseñas con limit=-5",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/me/reviews?page=1&limit=-5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "me",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "-5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Mensaje de error sobre limit', () => pm.expect(pm.response.json().error).to.include('limit'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "401 · Mis reseñas sin token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/me/reviews?page=1&limit=5",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "me",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Devuelve { error }', () => pm.expect(pm.response.json().error).to.be.a('string').and.not.empty);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "category",
+      "value": "Camisetas"
+    }
+  ]
+}
