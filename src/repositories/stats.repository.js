@@ -27,12 +27,11 @@ const summaryByPrenda = ({ prendaId, from, to }) => {
             $group: {
               _id: null,
               total: { $sum: 1 },
-              average: {
-                $round: [{ $avg: "$rating" }, 2]
-              },
+              average: { $avg: "$rating" },
               lastReviewAt: { $max: "$createdAt" }
             }
-          }
+          },
+          { $addFields: { average: { $round: ["$average", 2] } } }
         ],
 
         // Distribucion de calificaciones
@@ -97,11 +96,11 @@ const monthly = ({ year, prendaId }) => {
       $group: {
         _id: { $month: "$createdAt" },
         total: { $sum: 1 },
-        average: {
-          $round: [{ $avg: "$rating" }, 2]
-        }
+        average: { $avg: "$rating" }
       }
     },
+
+    { $addFields: { average: { $round: ["$average", 2] } } },
 
     { $sort: { _id: 1 } }
   ]);
