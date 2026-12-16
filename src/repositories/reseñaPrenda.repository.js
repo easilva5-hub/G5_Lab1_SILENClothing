@@ -77,22 +77,22 @@ const deleteById = (id) => {
 };
 
 const findByPrendaId = (prendaId) =>
-  ReseñaPrenda.find({ prendaId: Number(prendaId) }).sort({ createdAt: -1 });
+  ResenaPrenda.find({ prendaId: Number(prendaId) }).sort({ createdAt: -1 });
 
 const statsByPrenda = (prendaId) =>
-  ReseñaPrenda.aggregate([
+  ResenaPrenda.aggregate([
     { $match: { prendaId: Number(prendaId) } }, // Usa String(prendaId) si en tu modelo de Mongoose es String
     {
       $group: {
         _id: "$prendaId",
         totalResenas: { $sum: 1 },
-        promedioCalificacion: { $avg: "$calificacion" }, // Ajusta al nombre exacto de tu campo (ej. rating o calificacion)
+        promedioCalificacion: { $avg: "$rating" },
       },
     },
   ]);
 
 const deleteByPrendaId = (prendaId) =>
-  ReseñaPrenda.deleteMany({ prendaId: Number(prendaId) });
+  ResenaPrenda.deleteMany({ prendaId: Number(prendaId) });
 
 module.exports = {
   create,

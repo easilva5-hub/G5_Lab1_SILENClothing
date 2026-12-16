@@ -1,11 +1,8 @@
 const express = require("express");
 const router = express.Router();
 const resenaPrendaController = require("../controllers/reseñaPrenda.Controller");
-<<<<<<< HEAD
 const statsController = require("../controllers/stats.controller");
-=======
 const interactionController = require("../controllers/interaction.controller");
->>>>>>> origin/taller/a-erick
 
 const {
   authenticateToken,
