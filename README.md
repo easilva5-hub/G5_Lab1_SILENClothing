@@ -279,6 +279,33 @@ Los pedidos DELIVERED y CANCELLED no permiten nuevos cambios de estado.
 Los cambios se registran en OrderStatusHistory con el estado anterior, el nuevo estado, el usuario responsable, la fecha y una nota opcional.
 
 La actualización del estado y el registro del historial se realizan dentro de una transacción.
+
+
+---
+
+## Taller U2 · Tarjeta C · Ranking · Pedro Isaac Maisincho
+
+Ranking de prendas mejor calificadas que une las dos bases: las calificaciones viven en MongoDB (colección `resenas_prendas`, modelo `ResenaPrenda`) y los datos de la prenda en PostgreSQL (modelo Prisma `Prenda`). También se expone el listado paginado de las reseñas del usuario autenticado.
+
+### Contrato REST (tarjeta C)
+
+| Método | Ruta | Rol | Body / Query | Respuestas |
+|---|---|---|---|---|
+| GET | `/api/prendas/ranking` (alias `/api/products/ranking`) | Público | `minReviews` (entero ≥ 1, por defecto 1), `limit` (entero 1–50, por defecto 5), `category` (nombre, opcional) | 200 `{ minReviews, category, data: [{ position, prenda, average, total }] }` · 400 `minReviews` / `limit` no enteros positivos, `limit > 50` o `category` inválida |
+| GET | `/api/users/me/reviews` | Autenticado (USER / ADMIN) | `page` (entero ≥ 1, por defecto 1), `limit` (entero 1–50, por defecto 10) | 200 `{ data: [reseña + prenda], total, page, limit, pages }` · 400 `page` / `limit` inválidos · 401 sin token (token inválido o expirado: 403, comportamiento existente de `authenticateToken`) |
+
+**Ranking:** `ranking.repository.js` ejecuta un `aggregate` con `$group` por `prendaId` (`average: { $avg: "$rating" }`, `total: { $sum: 1 }`), `$match: { total: { $gte: minReviews } }` y `$sort: { average: -1, total: -1, _id: 1 }`; `_id: 1` deja un desempate determinista entre prendas con el mismo promedio y total. `average` se redondea a 1 decimal. `category` se compara sin distinguir mayúsculas contra la categoría de texto de la prenda, su `categoriaRelacion` (1:N) y sus `categorias` (N:M de la Tarjeta B).
+
+**Mis reseñas:** el `userId` sale exclusivamente del JWT (`req.user.id`), nunca del body ni del query. Se ordenan de la más reciente a la más antigua (`createdAt: -1`) y se excluyen los campos embebidos `replies`, `helpfulBy` y `helpfulCount`. Cada reseña incluye su `prenda` (o `null` si fue eliminada de PostgreSQL).
+
+**¿Por qué 2 consultas y no N+1?** Un enfoque ingenuo haría el `aggregate` y luego un `findUnique` por cada prenda del ranking (1 + N consultas: con 50 prendas serían 51 viajes a PostgreSQL). Aquí siempre son **2 consultas**, sin importar el tamaño: (1) el `aggregate` en MongoDB y (2) un único `prisma.prenda.findMany({ where: { id: { in: ids } } })` en `prendaRepository.findManyByIds(ids, category)`. El cruce se hace en memoria con un `Map` por `id`, recorriendo los resultados en el orden exacto que devolvió MongoDB. `GET /api/users/me/reviews` aplica la misma técnica: una página de reseñas (más su `countDocuments`) y un solo `findMany` para las prendas de esa página.
+
+**¿Por qué el `limit` se aplica después de cruzar con PostgreSQL?** MongoDB no sabe qué prendas siguen existiendo ni a qué categoría pertenecen. Si se aplicara `$limit` en el `aggregate`, una prenda borrada (reseñas huérfanas) o de otra categoría ocuparía un puesto y luego se descartaría, devolviendo menos de `limit` elementos y con huecos en `position`. Por eso el servicio filtra primero las prendas inexistentes o de otra categoría (registrándolas con `console.warn` para detectar reseñas huérfanas), numera `position` de forma correlativa y solo entonces corta en `limit`.
+
+**Capas:** `src/routes/prenda.routes.js`, `product.routes.js` (`/ranking` registrado **antes** de `/:id`) y `user.routes.js` → `src/controllers/ranking.controller.js` → `src/services/ranking.service.js` → `src/repositories/ranking.repository.js` (Mongoose) y `src/repositories/prenda.repository.js` (Prisma). El servicio no importa `prisma` ni modelos; los errores de validación se lanzan con `HttpError(400)` y los responde `errorHandler`.
+
+**Postman:** `postman/G5_Taller_C_Ranking.postman_collection.json`, carpeta `Taller · C · Isaac Maisincho` (variables `{{baseUrl}}` y `{{token}}`; la petición de preparación inicia sesión con `cliente@silen.com` y guarda el token).
+
 ---
 
 ## Taller U2 · Nuevas funcionalidades con MongoDB
