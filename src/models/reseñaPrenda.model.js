@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const photoSchema = new mongoose.Schema(
@@ -134,6 +133,7 @@ resenaPrendaSchema.pre("validate", function () {
 });
 
 resenaPrendaSchema.index({ prendaId: 1, createdAt: -1 });
+resenaPrendaSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model(
   "ResenaPrenda",

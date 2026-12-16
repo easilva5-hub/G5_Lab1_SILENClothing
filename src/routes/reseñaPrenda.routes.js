@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const resenaPrendaController = require("../controllers/reseñaPrenda.Controller");
+const statsController = require("../controllers/stats.controller");
 
 const {
   authenticateToken,
@@ -17,6 +18,13 @@ router.post(
 router.get(
   "/",
   resenaPrendaController.getResenas
+);
+
+// Tarjeta B: estadisticas mensuales
+// Esta ruta debe estar antes de /:id
+router.get(
+  "/stats/monthly",
+  statsController.monthly
 );
 
 // Obtener resena por ID (publico)
