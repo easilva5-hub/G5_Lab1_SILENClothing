@@ -1,3 +1,4 @@
+
 const mongoose = require("mongoose");
 
 const photoSchema = new mongoose.Schema(
@@ -34,6 +35,29 @@ const detailsSchema = new mongoose.Schema(
   },
   { _id: false }
 );
+
+// Subdocumento para las respuestas de los usuarios a una reseña.
+const replySchema = new mongoose.Schema({
+  userId: {
+    type: Number,
+    required: true,
+  },
+  author: {
+    type: String,
+    required: true,
+  },
+  text: {
+    type: String,
+    required: true,
+    trim: true,
+    minlength: 3,
+    maxlength: 300,
+  },
+  createdAt: {
+    type: Date,
+    default: Date.now,
+  },
+});
 
 const resenaPrendaSchema = new mongoose.Schema(
   {
@@ -73,6 +97,16 @@ const resenaPrendaSchema = new mongoose.Schema(
     tags: [String],
     details: detailsSchema,
     photos: [photoSchema],
+
+    // Nuevos campos para las respuestas y las marcas de utilidad.
+    replies: {
+      type: [replySchema],
+      default: [],
+    },
+    helpfulBy: {
+      type: [Number],
+      default: [],
+    },
   },
   {
     timestamps: true,
@@ -83,6 +117,11 @@ const resenaPrendaSchema = new mongoose.Schema(
 
 resenaPrendaSchema.virtual("stars").get(function () {
   return "★".repeat(this.rating || 0);
+});
+
+// Calcula la cantidad de usuarios que marcaron la reseña como útil.
+resenaPrendaSchema.virtual("helpfulCount").get(function () {
+  return this.helpfulBy.length;
 });
 
 resenaPrendaSchema.pre("validate", function () {

@@ -279,3 +279,61 @@ Los pedidos DELIVERED y CANCELLED no permiten nuevos cambios de estado.
 Los cambios se registran en OrderStatusHistory con el estado anterior, el nuevo estado, el usuario responsable, la fecha y una nota opcional.
 
 La actualización del estado y el registro del historial se realizan dentro de una transacción.
+---
+
+## Taller U2 · Nuevas funcionalidades con MongoDB
+
+El presente taller amplía la colección `resenas_prendas` de MongoDB, correspondiente al modelo `ResenaPrenda`, mediante nuevas funcionalidades de respuestas, estadísticas y ranking de reseñas.
+
+**Adaptación del modelo:** en este proyecto, las reseñas del taller se almacenan en MongoDB mediante la colección `resenas_prendas`. Se utiliza la ruta `/api/resenas-prendas` para estas operaciones, evitando confundirlas con `/api/reviews`, que ya corresponde al modelo `Review` almacenado en PostgreSQL.
+
+### Tarjeta A · Respuestas y reseñas útiles · Erick Alejandro Silva Culqui
+
+#### Contrato REST (tarjeta A)
+
+| Método | Ruta | Rol | Body / Query | Éxito | Errores |
+|---|---|---|---|---|---|
+| POST | `/api/resenas-prendas/:id/replies` | Autenticado | `{ "text": "..." }` | 201 respuesta creada con `_id`, `userId`, `author`, `text` y `createdAt` | 400 texto menor a 3 o mayor a 300 caracteres, 401 sin token, 404 reseña inexistente |
+| DELETE | `/api/resenas-prendas/:id/replies/:replyId` | Autor de la respuesta o ADMIN | — | 204 respuesta eliminada | 401 sin token, 403 sin permisos, 404 reseña o respuesta inexistente |
+| PUT | `/api/resenas-prendas/:id/helpful` | Autenticado | — | 200 `{ resenaId, helpfulCount, markedByMe }` | 401 sin token, 403 si intenta marcar su propia reseña, 404 reseña inexistente |
+| DELETE | `/api/resenas-prendas/:id/helpful` | Autenticado | — | 200 `{ resenaId, helpfulCount, markedByMe }` | 401 sin token, 404 reseña inexistente |
+
+**Modelo:** se agregan los subdocumentos `replies` dentro de cada reseña, con identificador propio, `userId`, `author`, `text` y `createdAt`. Las respuestas se almacenan embebidas porque pertenecen a una reseña y normalmente se consultan junto con ella. El campo `userId` se obtiene del JWT y el nombre `author` se copia del usuario correspondiente en PostgreSQL.
+
+También se incorpora `helpfulBy`, un arreglo de identificadores de usuarios que marcaron la reseña como útil, y el virtual `helpfulCount`, que calcula la cantidad de marcas a partir del tamaño del arreglo.
+
+**Operaciones:** `$push` con `runValidators` para agregar respuestas, `$pull` para eliminarlas y `$addToSet` para registrar marcas útiles sin duplicar usuarios. Se impide que un usuario marque su propia reseña como útil.
+
+### Tarjeta B · Estadísticas de reseñas · Daniel Isai Chiriboga Zurita
+
+#### Contrato REST (tarjeta B)
+
+| Método | Ruta | Rol | Body / Query | Éxito | Errores |
+|---|---|---|---|---|---|
+| GET | `/api/prendas/:id/resenas/resumen` | Público | `from`, `to` | 200 `{ prenda, total, average, lastReviewAt, distribution, byChannel, topTags }` | 400 fecha inválida o `from` posterior a `to`, 404 prenda inexistente |
+| GET | `/api/resenas-prendas/stats/monthly` | Público | `year`, `prendaId` | 200 `{ year, months: [{ month, total, average }] }` | 400 año fuera del rango 2000–2100 o `prendaId` inválido |
+
+**Estadísticas:** el resumen de una prenda obtiene sus datos desde PostgreSQL y calcula las estadísticas de sus reseñas en MongoDB. La distribución contempla las cinco calificaciones posibles, incluso cuando alguna tenga cero reseñas. El resumen incluye el total, promedio, fecha de la última reseña, distribución por calificación, cantidad por canal y las tres etiquetas más utilizadas.
+
+**Modelo y consultas:** se utiliza un pipeline de agregación de MongoDB sobre `resenas_prendas`, con `$match`, `$facet`, `$group`, `$unwind` y `$sort`. Se aprovechan los campos `prendaId`, `rating`, `channel`, `tags` y `createdAt`, evitando traer todos los documentos a JavaScript para calcular los resultados.
+
+El parámetro `year` es opcional en las estadísticas mensuales; si no se proporciona, se utiliza el año actual. El parámetro `prendaId` identifica la prenda que se desea consultar.
+
+### Tarjeta C · Ranking y reseñas del usuario · Pedro Isaac Maisincho Paucar
+
+#### Contrato REST (tarjeta C)
+
+| Método | Ruta | Rol | Body / Query | Éxito | Errores |
+|---|---|---|---|---|---|
+| GET | `/api/prendas/ranking` | Público | `minReviews`, `limit`, `category` | 200 `{ minReviews, category, data }` | 400 `minReviews` o `limit` no son enteros positivos |
+| GET | `/api/users/me/resenas` | Autenticado | `page`, `limit` | 200 `{ data, total, page, limit, pages }` | 400 página o límite inválido, 401 sin token |
+
+**Ranking:** se agrupan las reseñas en MongoDB por `prendaId`, calculando el promedio de calificación y el total de reseñas. Se filtran las prendas que no alcanzan el mínimo solicitado y se ordenan por promedio descendente, cantidad de reseñas descendente y, como desempate, identificador de prenda ascendente.
+
+Los valores predeterminados son `minReviews = 1` y `limit = 5`, con un límite máximo de 50 resultados. El parámetro `category` permite filtrar por categoría utilizando los datos de PostgreSQL.
+
+**Integración de bases:** MongoDB calcula los promedios y totales; posteriormente, PostgreSQL recupera los datos de todas las prendas mediante una sola consulta con `findMany` e `in`. El límite se aplica después de filtrar las prendas recuperadas de PostgreSQL, evitando consultas N+1.
+
+**Mis reseñas:** el endpoint obtiene el identificador del usuario desde el JWT, consulta sus reseñas en MongoDB en orden de creación descendente y recupera los datos de las prendas relacionadas mediante una sola consulta a PostgreSQL. La respuesta es paginada y no incluye los subdocumentos de respuestas ni las marcas de utilidad.
+
+---
